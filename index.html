@@ -1,0 +1,309 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Neon Survival</title>
+<style>
+*{box-sizing:border-box;touch-action:none}
+body{margin:0;background:#10141e;color:white;font:14px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh}
+button{background:#182a3c;color:white;border:1px solid #45eee0;border-radius:12px;padding:10px;font-weight:bold}
+#hud{position:absolute;top:10px;left:10px}
+#weapons{position:absolute;top:10px;right:10px}
+#skills{position:absolute;bottom:20px;right:15px;display:grid;grid-template-columns:repeat(2,85px);gap:8px}
+#skills button{height:58px}
+#joy{position:absolute;bottom:25px;left:25px;width:120px;height:120px;border:2px solid #55e8dd88;border-radius:50%;background:#25384988}
+#knob{position:absolute;left:38px;top:38px;width:40px;height:40px;background:#55e8dd;border-radius:50%}
+#msg{position:absolute;top:65px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
+#reset{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"></div>
+<div id="weapons">
+<button onclick="weapon=0">Laser</button>
+<button onclick="weapon=1">Escudo</button>
+<button onclick="weapon=2">Foice</button>
+</div>
+<div id="msg">NEON SURVIVAL</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="skills">
+<button onclick="attack(1)">1</button>
+<button onclick="attack(2)">2</button>
+<button onclick="attack(3)">3</button>
+<button onclick="attack(0)">ATACAR</button>
+</div>
+<button id="reset" onclick="init()">Reiniciar</button>
+<script>
+const $=id=>document.getElementById(id);
+const c=$('game'),g=c.getContext('2d');
+let W,H,p,bots,fx,weapon=0,cd,shield,boost,kills,dead,combo,target,doubleShot;
+let j={x:0,y:0};
+const colors=['#55ffff','#88aaff','#ff66dd'];
+const names=[
+['Laser','Explosao','Dash'],
+['Onda','Bloqueio','Investida'],
+['Giro','Corte','Cura']
+];
+const walls=[
+[-300,-220,100,150],
+[210,-260,120,130],
+[-310,160,130,110],
+[200,180,130,130],
+[-70,-350,140,60],
+[-80,300,160,65]
+];
+function resize(){
+W=innerWidth;H=innerHeight;
+c.width=W;c.height=H;
+}
+resize();onresize=resize;
+function init(){
+p={x:0,y:0,hp:1000};
+bots=Array.from({length:6},(_,i)=>({
+x:Math.cos(i*Math.PI/3)*270,
+y:Math.sin(i*Math.PI/3)*270,
+hp:450,t:0,slow:0,stun:0,mark:0
+}));
+fx=[];cd=[0,0,0,0];
+shield=boost=kills=combo=0;
+target=null;dead=false;doubleShot=false;
+$('reset').style.display='none';
+$('msg').textContent='NEON SURVIVAL';
+}
+init();
+function dist(a,b){
+return Math.hypot(a.x-b.x,a.y-b.y);
+}
+function free(x,y){
+return Math.abs(x)<490&&Math.abs(y)<490&&
+!walls.some(([a,b,u,v])=>
+x>a-10&&x<a+u+10&&y>b-10&&y<b+v+10);
+}
+function move(o,x,y){
+if(free(o.x+x,o.y))o.x+=x;
+if(free(o.x,o.y+y))o.y+=y;
+}
+function pos(x,y,z=0){
+return [W/2+(x-p.x)*.85,H*.46+(y-p.y)*.56-z];
+}
+function hit(b,d){
+if(b.hp<=0)return;
+b.hp-=d;
+if(b.hp<=0)kills++;
+fx.push({x:b.x,y:b.y,t:.3,col:colors[weapon]});
+}
+function beam(b){
+fx.push({x:p.x,y:p.y,ex:b.x,ey:b.y,t:.18,col:colors[weapon]});
+}
+function dash(a,d){
+for(let i=0;i<10;i++)
+move(p,Math.cos(a)*d/10,Math.sin(a)*d/10);
+}
+function aligned(e,a,width){
+let dx=e.x-p.x,dy=e.y-p.y;
+return Math.abs(dx*Math.sin(a)-dy*Math.cos(a))<width&&
+dx*Math.cos(a)+dy*Math.sin(a)>0;
+}
+function attack(s){
+if(dead||cd[s]>0)return;
+let alive=bots.filter(b=>b.hp>0);
+let b=alive.sort((a,b)=>dist(p,a)-dist(p,b))[0];
+if(!b)return;
+let a=Math.atan2(b.y-p.y,b.x-p.x);
+if(s===0){
+if(dist(p,b)>(weapon===0?220:95))return;
+cd[0]=[.55,.8,.65][weapon];
+hit(b,[50,40,70][weapon]);
+beam(b);
+if(weapon===0){
+if(doubleShot){hit(b,35);doubleShot=false}
+if(b.mark>0)boost=2;
+}
+if(weapon===1){
+combo=target===b?combo+1:1;
+target=b;
+if(combo%3===0){
+hit(b,45);b.stun=1;
+}
+}
+return;
+}
+cd[s]=[0,4,6,8][s];
+if(weapon===0){
+doubleShot=true;
+if(s===3)dash(a,110);
+else for(let e of alive)
+if(dist(p,e)<250&&
+(s===2?dist(b,e)<85:aligned(e,a,35))){
+hit(e,s===1?150:125);
+beam(e);
+if(s===2)e.mark=4;
+}
+}
+if(weapon===1){
+if(s===2)shield=3;
+else{
+if(s===3)dash(a,80);
+for(let e of alive)
+if(dist(p,e)<145){
+hit(e,120);e.slow=2;
+if(s===3)move(e,Math.cos(a)*50,Math.sin(a)*50);
+}
+}
+}
+if(weapon===2){
+if(s===3){
+p.hp=Math.min(1000,p.hp+180);
+boost=3;
+}else{
+if(s===1)dash(a,90);
+for(let e of alive)
+if(dist(p,e)<(s===1?115:185)&&
+(s===1||aligned(e,a,50))){
+hit(e,160);e.slow=1.5;
+}
+}
+}
+fx.push({x:p.x,y:p.y,t:.4,col:colors[weapon]});
+}
+let pointer=null;
+function stick(e){
+let r=$('joy').getBoundingClientRect();
+let x=e.clientX-r.left-60;
+let y=e.clientY-r.top-60;
+let d=Math.max(45,Math.hypot(x,y));
+j={x:x/d,y:y/d};
+$('knob').style.transform=
+'translate('+j.x*40+'px,'+j.y*40+'px)';
+}
+$('joy').onpointerdown=e=>{
+pointer=e.pointerId;
+$('joy').setPointerCapture(pointer);
+stick(e);
+};
+$('joy').onpointermove=e=>{
+if(e.pointerId===pointer)stick(e);
+};
+$('joy').onpointerup=$('joy').onpointercancel=()=>{
+pointer=null;j={x:0,y:0};
+$('knob').style.transform='none';
+};
+function poly(points,color){
+g.fillStyle=color;g.beginPath();
+points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+g.closePath();g.fill();
+}
+function building(x,y,a,b){
+let A=pos(x,y,65),B=pos(x+a,y,65);
+let C=pos(x+a,y+b,65),D=pos(x,y+b,65);
+poly([pos(x,y+b),pos(x+a,y+b),C,D],'#26384b');
+poly([pos(x+a,y),pos(x+a,y+b),C,B],'#172331');
+poly([A,B,C,D],'#405368');
+g.strokeStyle='#37b8c0';
+g.beginPath();g.moveTo(...D);g.lineTo(...C);g.stroke();
+}
+function actor(o,player){
+let [x,y]=pos(o.x,o.y);
+g.fillStyle='#0008';
+g.beginPath();g.ellipse(x,y,17,7,0,0,7);g.fill();
+g.strokeStyle=player?'#55e8dd':'#ff5266';
+g.lineWidth=5;g.beginPath();
+g.moveTo(x-6,y);g.lineTo(x-4,y-15);
+g.moveTo(x+6,y);g.lineTo(x+4,y-15);g.stroke();
+g.fillStyle=player?'#288fa1':'#a93656';
+g.fillRect(x-9,y-30,18,17);
+g.fillStyle='#d0e4eb';
+g.beginPath();g.arc(x,y-35,7,0,7);g.fill();
+g.strokeStyle=player?colors[weapon]:'#ff5266';
+g.lineWidth=4;g.beginPath();
+g.moveTo(x+8,y-22);g.lineTo(x+23,y-30);g.stroke();
+g.fillStyle='#101019';g.fillRect(x-21,y-48,42,5);
+g.fillStyle=player?'#53f1b1':'#ff5368';
+g.fillRect(x-21,y-48,42*Math.max(0,o.hp)/(player?1000:450),5);
+if(player&&shield>0){
+g.strokeStyle='#88aaff';
+g.beginPath();g.arc(x,y-20,28,0,7);g.stroke();
+}
+}
+let last=performance.now();
+function frame(now){
+let dt=Math.min(.04,(now-last)/1000);
+last=now;
+if(!dead){
+cd=cd.map(v=>Math.max(0,v-dt));
+shield=Math.max(0,shield-dt);
+boost=Math.max(0,boost-dt);
+let speed=boost>0?205:155;
+move(p,j.x*dt*speed,j.y*dt*speed);
+for(let b of bots){
+if(b.hp<=0)continue;
+b.t-=dt;
+b.slow=Math.max(0,b.slow-dt);
+b.stun=Math.max(0,b.stun-dt);
+b.mark=Math.max(0,b.mark-dt);
+if(b.stun>0)continue;
+let a=Math.atan2(p.y-b.y,p.x-b.x);
+if(dist(p,b)>65){
+let v=b.slow>0?25:65;
+move(b,Math.cos(a)*dt*v,Math.sin(a)*dt*v);
+}else if(b.t<=0){
+p.hp-=shield>0?8:28;
+b.t=1.2;
+fx.push({x:b.x,y:b.y,ex:p.x,ey:p.y,t:.15,col:'#ff5266'});
+}
+}
+if(p.hp<=0||kills===6){
+dead=true;
+$('msg').textContent=p.hp<=0?'DERROTA':'VITORIA!';
+$('reset').style.display='block';
+}
+}
+g.fillStyle='#111923';g.fillRect(0,0,W,H);
+g.strokeStyle='#293745';g.lineWidth=1;
+for(let i=-500;i<=500;i+=50){
+g.beginPath();g.moveTo(...pos(i,-500));
+g.lineTo(...pos(i,500));g.stroke();
+g.beginPath();g.moveTo(...pos(-500,i));
+g.lineTo(...pos(500,i));g.stroke();
+}
+let [cx,cy]=pos(0,0);
+g.strokeStyle='#24a6ac';
+g.beginPath();g.ellipse(cx,cy,95,60,0,7);g.stroke();
+let objects=[
+...walls.map(v=>({y:v[1]+v[3],wall:v})),
+...bots.filter(b=>b.hp>0),p
+].sort((a,b)=>a.y-b.y);
+for(let o of objects)
+o.wall?building(...o.wall):actor(o,o===p);
+for(let f of fx){
+let [x,y]=pos(f.x,f.y,15);
+g.strokeStyle=f.col;
+g.globalAlpha=Math.min(1,f.t*4);
+g.lineWidth=3;g.beginPath();
+if(f.ex!==undefined){
+g.moveTo(x,y);
+g.lineTo(...pos(f.ex,f.ey,15));
+}else{
+g.arc(x,y,15+(1-f.t)*30,0,7);
+}
+g.stroke();
+g.globalAlpha=1;f.t-=dt;
+}
+fx=fx.filter(f=>f.t>0);
+$('hud').textContent='HP '+Math.max(0,Math.ceil(p.hp))+'/1000 | Abates '+kills+'/6';
+let buttons=$('skills').children;
+for(let i=0;i<4;i++){
+let s=(i+1)%4;
+buttons[i].textContent=cd[s]>0?
+cd[s].toFixed(1)+'s':s===0?'ATACAR':names[weapon][s-1];
+}
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
