@@ -271,7 +271,7 @@ g.beginPath();g.moveTo(...pos(-500,i));
 g.lineTo(...pos(500,i));g.stroke();
 }
 let [cx,cy]=pos(0,0);
-g.strokeStyle='#24a6ac';
+g.beginPath();g.ellipse(cx,cy,95,60,0,0,2*Math.PI);g.stroke();
 g.beginPath();g.ellipse(cx,cy,95,60,0,7);g.stroke();
 let objects=[
 ...walls.map(v=>({y:v[1]+v[3],wall:v})),
